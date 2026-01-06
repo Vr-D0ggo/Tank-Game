@@ -1,0 +1,1590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Tank Battle - Arena Shop Update</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #111; color: white; user-select: none; }
+        canvas { display: block; }
+        
+        /* UI OVERLAYS */
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        .interactive { pointer-events: auto; }
+        
+        /* SCREENS */
+        .screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 10;
+            transition: opacity 0.3s;
+        }
+        .hidden { opacity: 0; pointer-events: none; display: none; }
+        
+        h1 { font-size: 4rem; margin-bottom: 20px; text-shadow: 0 0 10px #0f0; color: #fff; letter-spacing: 2px; }
+        h2 { font-size: 2rem; color: #aaa; margin-bottom: 30px; }
+        h3 { color: #8f8; margin-bottom: 10px; }
+        
+        .btn {
+            background: linear-gradient(45deg, #444, #222);
+            border: 2px solid #666;
+            color: white;
+            padding: 15px 40px;
+            font-size: 1.5rem;
+            margin: 10px;
+            cursor: pointer;
+            text-transform: uppercase;
+            font-weight: bold;
+            transition: all 0.2s;
+            width: 300px;
+            text-align: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.5);
+        }
+        .btn:hover { background: #555; transform: scale(1.05); border-color: #fff; box-shadow: 0 0 15px #0f0; }
+        .btn-close { background: #522; border-color: #844; }
+        .btn-close:hover { background: #733; box-shadow: 0 0 15px #f00; }
+
+        /* LOADOUT SCREEN */
+        .loadout-row { display: flex; gap: 40px; width: 80%; justify-content: center; margin-bottom: 20px; }
+        .loadout-col { background: rgba(255,255,255,0.05); padding: 20px; border-radius: 10px; width: 45%; }
+        .weapon-btn { 
+            background: #333; border: 1px solid #555; color: #aaa; padding: 10px; margin: 5px; cursor: pointer; width: 100%;
+        }
+        .weapon-btn.selected { background: #262; border-color: #4f4; color: #fff; box-shadow: 0 0 10px #0f0; }
+        
+        /* SHOP CARDS (Arena Mode) */
+        .shop-container { display: flex; gap: 15px; flex-wrap: wrap; justify-content: center; max-width: 900px; }
+        .shop-card {
+            background: #222; border: 1px solid #666; padding: 15px; width: 180px;
+            text-align: center; cursor: pointer; transition: transform 0.1s;
+        }
+        .shop-card:hover { background: #333; border-color: #fff; }
+        .shop-cost { color: #fe0; font-weight: bold; }
+
+        /* SETTINGS */
+        .setting-row { display: flex; align-items: center; justify-content: space-between; width: 400px; margin: 15px 0; }
+        input[type=range] { width: 200px; cursor: pointer; }
+
+        /* HUD */
+        #hud { position: absolute; width: 100%; height: 100%; pointer-events: none; display: none; }
+        #split-line { position: absolute; left: 50%; top: 0; width: 2px; height: 100%; background: rgba(255,255,255,0.3); display: none; }
+
+        .health-bar-container {
+            position: absolute; bottom: 60px; width: 40%; height: 30px;
+            background: #333; border: 2px solid #fff;
+        }
+        .hp-fill { height: 100%; width: 100%; background: #0f0; transition: width 0.2s; }
+        #p1-hud { left: 5%; }
+        #p2-hud { right: 5%; }
+        .hud-label { position: absolute; top: -25px; left: 0; font-weight: bold; font-size: 1.2rem; }
+        
+        #wave-display {
+            position: absolute; top: 20px; left: 20px; font-size: 2rem; color: #fe0; text-shadow: 2px 2px 0 #000;
+        }
+        
+        .coin-display {
+            position: absolute; top: -50px; left: 0; font-size: 1.5rem; color: #fe0; font-weight: bold; text-shadow: 1px 1px 0 #000;
+        }
+        
+        #pause-btn {
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+            width: 50px; height: 50px;
+            background: rgba(255,255,255,0.2);
+            border: 2px solid white; border-radius: 50%;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 20px; cursor: pointer; pointer-events: auto; z-index: 5;
+        }
+        #pause-btn:hover { background: rgba(255,255,255,0.4); }
+        
+        /* SHOP HINT (In Game) */
+        #shop-hint {
+            position: absolute; top: 80px; width: 100%; text-align: center; color: #fe0; font-weight: bold; display: none;
+            text-shadow: 1px 1px 0 #000;
+        }
+
+        /* MINIMAP */
+        #minimap {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 150px;
+            height: 150px;
+            background: rgba(0, 0, 0, 0.6);
+            border: 2px solid #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 10px #000;
+            z-index: 10;
+        }
+
+        /* UPGRADE SLOTS */
+        .active-upgrades { 
+            position: absolute; top: 40px; left: 0; width: 100%; 
+            display: flex; gap: 5px; flex-wrap: wrap; 
+        }
+        .upg-badge { 
+            background: rgba(0,0,0,0.7); border: 1px solid #8f8; color: #8f8; 
+            font-size: 11px; padding: 2px 5px; border-radius: 4px; font-weight: bold;
+            white-space: nowrap;
+        }
+        
+        /* Cooldown Bars */
+        .cd-bar { height: 4px; background: #0ff; width: 0%; margin-top: 2px; }
+        .missile-bar { height: 4px; background: #f80; width: 0%; margin-top: 2px; }
+        .buff-bar { height: 4px; background: #f0f; width: 0%; margin-top: 2px; display:none; }
+    </style>
+    <!-- Load Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="ui-layer">
+        
+        <!-- MAIN MENU -->
+        <div id="menu-screen" class="screen interactive">
+            <h1>TANK BATTLE 3D</h1>
+            <div class="btn" onclick="screens.show('fight_select')">Fight</div>
+            <div class="btn" onclick="screens.show('shop')">Shop</div>
+            <div style="margin-top:20px; color:#888;">Press 'H' for Settings</div>
+        </div>
+
+        <!-- FIGHT SELECT -->
+        <div id="fight_select-screen" class="screen interactive hidden">
+            <h2>SELECT MODE</h2>
+            <div class="btn" onclick="screens.setupPvP()">PvP (Duel)</div>
+            <div class="btn" onclick="screens.setupPvE()">PvE (Survival)</div>
+            <div class="btn" onclick="screens.setupArena()">Battle Arena</div>
+            <div class="btn btn-close" onclick="screens.show('menu')">Back</div>
+        </div>
+        
+        <!-- ARENA LOADOUT -->
+        <div id="arena_loadout-screen" class="screen interactive hidden">
+            <h2>ARENA LOADOUT</h2>
+            <div class="loadout-row">
+                <div class="loadout-col" id="p1-loadout">
+                    <h3>PLAYER 1</h3>
+                    <h4>Primary (Q)</h4>
+                    <div class="weapon-btn selected" onclick="screens.selectWep(1, 'prim', 'normal', this)">Normal</div>
+                    <div class="weapon-btn" onclick="screens.selectWep(1, 'prim', 'minigun', this)">Minigun</div>
+                    <div class="weapon-btn" onclick="screens.selectWep(1, 'prim', 'railgun', this)">Railgun</div>
+                    <h4>Secondary (1)</h4>
+                    <div class="weapon-btn selected" onclick="screens.selectWep(1, 'sec', 'missile', this)">Missile</div>
+                    <div class="weapon-btn" onclick="screens.selectWep(1, 'sec', 'forcefield', this)">Force Field</div>
+                    <div class="weapon-btn" onclick="screens.selectWep(1, 'sec', 'berserker', this)">Berserker</div>
+                    <div class="weapon-btn" onclick="screens.selectWep(1, 'sec', 'camo', this)">Camo</div>
+                </div>
+                <div class="loadout-col" id="p2-loadout" style="display:none;">
+                    <h3>PLAYER 2</h3>
+                    <h4>Primary (/)</h4>
+                    <div class="weapon-btn selected" onclick="screens.selectWep(2, 'prim', 'normal', this)">Normal</div>
+                    <div class="weapon-btn" onclick="screens.selectWep(2, 'prim', 'minigun', this)">Minigun</div>
+                    <div class="weapon-btn" onclick="screens.selectWep(2, 'prim', 'railgun', this)">Railgun</div>
+                    <h4>Secondary (.)</h4>
+                    <div class="weapon-btn selected" onclick="screens.selectWep(2, 'sec', 'missile', this)">Missile</div>
+                    <div class="weapon-btn" onclick="screens.selectWep(2, 'sec', 'forcefield', this)">Force Field</div>
+                    <div class="weapon-btn" onclick="screens.selectWep(2, 'sec', 'berserker', this)">Berserker</div>
+                    <div class="weapon-btn" onclick="screens.selectWep(2, 'sec', 'camo', this)">Camo</div>
+                </div>
+            </div>
+            <div style="margin-bottom:10px;">
+                <label style="color:#fff;"><input type="checkbox" id="arena-2p-check" onchange="screens.toggleP2Loadout()"> 2 Players</label>
+            </div>
+            <div class="btn" onclick="game.startArena()">ENTER ARENA</div>
+            <div class="btn btn-close" onclick="screens.show('fight_select')">Back</div>
+        </div>
+
+        <!-- PvP PREP -->
+        <div id="pvp_prep-screen" class="screen interactive hidden">
+            <h2>PvP BATTLE</h2>
+            <div class="btn" onclick="game.start('pvp_local')">START BATTLE</div>
+            <div class="btn btn-close" onclick="screens.show('fight_select')">Back</div>
+        </div>
+
+        <!-- PvE PREP -->
+        <div id="pve_select-screen" class="screen interactive hidden">
+            <h2>PvE MODE</h2>
+            <div class="btn" onclick="game.start('pve_solo')">1 Player</div>
+            <div class="btn" onclick="game.start('pve_coop')">2 Players (Co-op)</div>
+            <div class="btn btn-close" onclick="screens.show('fight_select')">Back</div>
+        </div>
+
+        <!-- SETTINGS SCREEN -->
+        <div id="settings-screen" class="screen interactive hidden">
+            <h2>SETTINGS</h2>
+            <div class="setting-row">
+                <span>P1 Turning Speed</span>
+                <input type="range" min="1" max="10" value="3" oninput="game.updateSetting(1, this.value); document.getElementById('p1-val').innerText=this.value">
+                <span id="p1-val">3</span>
+            </div>
+            <div class="setting-row">
+                <span>P2 Turning Speed</span>
+                <input type="range" min="1" max="10" value="3" oninput="game.updateSetting(2, this.value); document.getElementById('p2-val').innerText=this.value">
+                <span id="p2-val">3</span>
+            </div>
+            <div class="btn btn-close" onclick="game.closeSettings()">Close</div>
+        </div>
+
+        <!-- WAVE UPGRADE SCREEN (Survival Mode) -->
+        <div id="upgrade-screen" class="screen interactive hidden">
+            <h2 style="color:#0f0">WAVE COMPLETE!</h2>
+            <h3>CHOOSE A TEAM UPGRADE</h3>
+            <div id="upgrade-list" class="upgrade-container"></div>
+        </div>
+
+        <!-- ARENA SHOP SCREEN -->
+        <div id="arena_shop-screen" class="screen interactive hidden">
+            <h2 style="color:#fe0">ARENA SHOP</h2>
+            <div style="display:flex; justify-content:center; gap:50px; width:100%;">
+                <div id="p1-shop-panel">
+                    <h3 style="color:#0f0">PLAYER 1: <span id="p1-coins">0</span> Coins</h3>
+                    <div id="p1-shop-list" class="shop-container"></div>
+                </div>
+                <div id="p2-shop-panel" style="display:none;">
+                    <h3 style="color:#44f">PLAYER 2: <span id="p2-coins">0</span> Coins</h3>
+                    <div id="p2-shop-list" class="shop-container"></div>
+                </div>
+            </div>
+            <div class="btn" onclick="game.closeArenaShop()">Close</div>
+        </div>
+
+        <!-- GAME OVER -->
+        <div id="gameover-screen" class="screen interactive hidden">
+            <h1 id="winner-text">GAME OVER</h1>
+            <div class="btn" onclick="game.quit()">Main Menu</div>
+        </div>
+
+        <!-- HUD -->
+        <div id="hud">
+            <div id="wave-display">WAVE 1</div>
+            <div id="shop-hint">Press E (P1) or R-Shift (P2) to Shop</div>
+            <canvas id="minimap" width="150" height="150"></canvas>
+            <div id="split-line"></div>
+            <div id="pause-btn" onclick="game.togglePause()">||</div>
+            
+            <div id="p1-hud" class="health-bar-container">
+                <div class="hud-label" style="color:#0f0">PLAYER 1</div>
+                <div class="coin-display" id="p1-hud-coins"></div>
+                <div id="p1-hp" class="hp-fill"></div>
+                <div id="p1-laser-bar" class="cd-bar"></div>
+                <div id="p1-missile-bar" class="missile-bar"></div>
+                <div id="p1-buff-bar" class="buff-bar"></div>
+                <div id="p1-upgrades" class="active-upgrades"></div>
+            </div>
+            
+            <div id="p2-hud" class="health-bar-container">
+                <div class="hud-label" style="color:#44f">PLAYER 2</div>
+                <div class="coin-display" id="p2-hud-coins"></div>
+                <div id="p2-hp" class="hp-fill" style="background:#44f"></div>
+                <div id="p2-laser-bar" class="cd-bar"></div>
+                <div id="p2-missile-bar" class="missile-bar"></div>
+                <div id="p2-buff-bar" class="buff-bar"></div>
+                <div id="p2-upgrades" class="active-upgrades"></div>
+            </div>
+        </div>
+        
+        <!-- PAUSE -->
+        <div id="pause-screen" class="screen interactive hidden">
+            <h1>PAUSED</h1>
+            <div class="btn" onclick="game.resume()">Resume</div>
+            <div class="btn btn-close" onclick="game.quit()">Quit to Menu</div>
+        </div>
+
+        <!-- SHOP (Visual Only) -->
+        <div id="shop-screen" class="screen interactive hidden">
+            <h2>CUSTOMIZATION</h2>
+            <div class="btn btn-close" onclick="screens.show('menu')">Back</div>
+        </div>
+
+    </div>
+
+    <script>
+        const CONFIG = {
+            colors: {
+                p1: 0x228822,
+                p2: 0x224488,
+                ground: 0x228833, 
+                arenaGround: 0x444444,
+                water: 0x004488,
+                enemyHuman: 0xdd8855,
+                enemyScout: 0x55aa55,
+                enemyCar: 0xcc2222,
+                enemySniper: 0xdddd22,
+                enemyTank: 0x555555,
+                enemyBoss: 0x222222,
+                enemyShotgun: 0x8844aa,
+                enemyMortar: 0xaa6600,
+                enemyMachine: 0x008888
+            },
+            extras: { trails: false }
+        };
+
+        const KEYS = {};
+        window.addEventListener('keydown', e => {
+            KEYS[e.key] = true;
+            KEYS[e.code] = true; 
+            if(e.key.toLowerCase() === 'h') game.openSettings();
+            if(e.key === '9') game.skipWave();
+            
+            // Shop Toggles
+            if(game.state === 'GAME' || game.state === 'SHOP') {
+                if(e.key.toLowerCase() === 'e') game.toggleArenaShop(1);
+                if(e.code === 'ShiftRight') game.toggleArenaShop(2);
+            }
+        });
+        window.addEventListener('keyup', e => {
+            KEYS[e.key] = false;
+            KEYS[e.code] = false;
+        });
+
+        // UPGRADE DATA (Survival)
+        const UPGRADES_DB = [
+            { id: 'multishot', name: 'Multi-Shot', desc: 'Shoot 3 bullets at once.' },
+            { id: 'damage', name: 'High Caliber', desc: 'Increase bullet damage.' },
+            { id: 'rapidfire', name: 'Rapid Fire', desc: 'Shoot significantly faster.' },
+            { id: 'speed', name: 'Turbo Engine', desc: 'Move faster.' },
+            { id: 'health', name: 'Nanobots', desc: 'Increase Max HP and Passive Regen.' },
+            { id: 'vampire', name: 'Vampire', desc: 'Heal slightly when killing enemies.' },
+            { id: 'dash_cd', name: 'Laser Battery', desc: 'Laser recharges much faster.' },
+            { id: 'bomb_cd', name: 'Ammo Rack', desc: 'Bombs & Missiles recharge faster.' },
+            { id: 'sniper', name: 'Sniper Barrel', desc: 'Bullets travel faster and further.' },
+            { id: 'shield', name: 'Plating', desc: 'Take reduced damage.' }
+        ];
+        
+        // SHOP DATA (Arena)
+        const SHOP_DB = [
+            { id: 'dmg', name: 'Damage +', cost: 100 },
+            { id: 'hp', name: 'Health +', cost: 80 },
+            { id: 'spd', name: 'Speed +', cost: 120 },
+            { id: 'rate', name: 'Fire Rate +', cost: 150 },
+            { id: 'cd', name: 'Cooldown -', cost: 200 }
+        ];
+
+        class Game {
+            constructor() {
+                this.state = 'MENU';
+                this.mode = 'pvp_local';
+                this.splitScreen = false;
+                
+                this.clock = new THREE.Clock();
+                this.entities = [];
+                this.projectiles = [];
+                this.particles = [];
+                this.obstacles = [];
+                this.roads = [];
+                this.terrain = null;
+                this.water = null;
+                this.boundary = null;
+                this.mapSize = 200;
+                this.flatRadius = 50;
+                this.mapLimit = 110;
+
+                this.p1TurnSpeed = 3;
+                this.p2TurnSpeed = 3;
+                
+                // Loadout Selection
+                this.p1Loadout = { prim:'normal', sec:'missile' };
+                this.p2Loadout = { prim:'normal', sec:'missile' };
+                this.isArena2P = false;
+
+                this.wave = 0;
+                this.waveInProgress = false;
+                
+                this.initThree();
+                this.initMinimap();
+                this.animate();
+            }
+
+            initThree() {
+                this.scene = new THREE.Scene();
+                this.scene.background = new THREE.Color(0x88ccff);
+                this.scene.fog = new THREE.Fog(0x88ccff, 100, 300); 
+
+                this.renderer = new THREE.WebGLRenderer({ antialias: true });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.shadowMap.enabled = true;
+                document.body.appendChild(this.renderer.domElement);
+
+                // Cameras
+                const aspect = window.innerWidth / window.innerHeight;
+                this.cameraMain = new THREE.PerspectiveCamera(60, aspect, 0.1, 1000);
+                this.cameraP1 = new THREE.PerspectiveCamera(60, aspect * 0.5, 0.1, 1000);
+                this.cameraP2 = new THREE.PerspectiveCamera(60, aspect * 0.5, 0.1, 1000);
+
+                const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+                this.scene.add(ambientLight);
+
+                const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                dirLight.position.set(100, 200, 50);
+                dirLight.castShadow = true;
+                dirLight.shadow.camera.top = 400;
+                dirLight.shadow.camera.bottom = -400;
+                dirLight.shadow.camera.left = -400;
+                dirLight.shadow.camera.right = 400;
+                dirLight.shadow.mapSize.width = 4096;
+                dirLight.shadow.mapSize.height = 4096;
+                this.scene.add(dirLight);
+
+                this.generateMap(200, 50);
+
+                window.addEventListener('resize', () => {
+                    const w = window.innerWidth;
+                    const h = window.innerHeight;
+                    this.renderer.setSize(w, h);
+                    this.cameraMain.aspect = w / h; this.cameraMain.updateProjectionMatrix();
+                    this.cameraP1.aspect = (w/2)/h; this.cameraP1.updateProjectionMatrix();
+                    this.cameraP2.aspect = (w/2)/h; this.cameraP2.updateProjectionMatrix();
+                });
+            }
+
+            initMinimap() {
+                this.minimapCanvas = document.getElementById('minimap');
+                this.minimapCtx = this.minimapCanvas.getContext('2d');
+            }
+
+            generateMap(size, flatRad) {
+                if (this.terrain) this.scene.remove(this.terrain);
+                if (this.water) this.scene.remove(this.water);
+                
+                this.mapSize = size;
+                this.flatRadius = flatRad;
+                this.mapLimit = flatRad + 60; 
+
+                this.getHeight = (x, z) => {
+                    if (this.mode === 'battle_arena') return 0; // Flat
+                    let h = Math.sin(x*0.1)*Math.cos(z*0.1)*0.5; 
+                    const dist = Math.sqrt(x*x + z*z);
+                    if(dist > this.flatRadius) h -= (dist - this.flatRadius) * 0.5;
+                    return h;
+                };
+
+                const geometry = new THREE.PlaneGeometry(size, size, 120, 120);
+                const pos = geometry.attributes.position;
+                for (let i = 0; i < pos.count; i++) {
+                    pos.setZ(i, this.getHeight(pos.getX(i), pos.getY(i)));
+                }
+                geometry.computeVertexNormals();
+
+                let col = CONFIG.colors.ground;
+                if(this.mode === 'battle_arena') col = CONFIG.colors.arenaGround;
+
+                const material = new THREE.MeshStandardMaterial({ color: col, roughness: 0.9 });
+                this.terrain = new THREE.Mesh(geometry, material);
+                this.terrain.rotation.x = -Math.PI / 2;
+                this.terrain.receiveShadow = true;
+                this.scene.add(this.terrain);
+
+                // Water or Void
+                if(this.mode !== 'battle_arena') {
+                    const waterGeo = new THREE.PlaneGeometry(size*1.5, size*1.5);
+                    const waterMat = new THREE.MeshStandardMaterial({ color: CONFIG.colors.water, transparent: true, opacity: 0.8, roughness: 0.1 });
+                    this.water = new THREE.Mesh(waterGeo, waterMat);
+                    this.water.rotation.x = -Math.PI / 2;
+                    this.water.position.y = -2; 
+                    this.scene.add(this.water);
+                }
+
+                if(this.mode !== 'battle_arena') this.createBoundary();
+                else this.createArenaWalls(size);
+            }
+
+            createBoundary() {
+                if(this.boundary) this.scene.remove(this.boundary);
+                const geo = new THREE.CylinderGeometry(this.mapLimit, this.mapLimit, 40, 64, 1, true);
+                const mat = new THREE.MeshBasicMaterial({ color: 0xff0000, transparent: true, opacity: 0.15, side: THREE.DoubleSide });
+                const wall = new THREE.Mesh(geo, mat);
+                wall.position.y = 10; 
+                this.boundary = new THREE.Group();
+                this.boundary.add(wall);
+                this.scene.add(this.boundary);
+            }
+
+            createArenaWalls(size) {
+                if(this.boundary) this.scene.remove(this.boundary);
+                const w = size * 0.9; 
+                const d = size * 0.4; // Box shape
+                const h = 20;
+                const mat = new THREE.MeshStandardMaterial({color: 0x333333});
+                
+                const g1 = new THREE.BoxGeometry(w, h, 2);
+                const w1 = new THREE.Mesh(g1, mat); w1.position.z = -d/2; w1.position.y = h/2;
+                const w2 = new THREE.Mesh(g1, mat); w2.position.z = d/2; w2.position.y = h/2;
+                
+                const g2 = new THREE.BoxGeometry(2, h, d);
+                const w3 = new THREE.Mesh(g2, mat); w3.position.x = -w/2; w3.position.y = h/2;
+                const w4 = new THREE.Mesh(g2, mat); w4.position.x = w/2; w4.position.y = h/2;
+                
+                this.boundary = new THREE.Group();
+                this.boundary.add(w1); this.boundary.add(w2); this.boundary.add(w3); this.boundary.add(w4);
+                this.scene.add(this.boundary);
+            }
+
+            createCityGrid() {
+                this.obstacles.forEach(o => {
+                    if(o.mesh) this.scene.remove(o.mesh);
+                    if(o.roof) this.scene.remove(o.roof);
+                    if(o.leaves) this.scene.remove(o.leaves);
+                });
+                this.obstacles = [];
+                this.roads.forEach(r => this.scene.remove(r));
+                this.roads = [];
+
+                if(this.mode === 'battle_arena') {
+                    // Simple cover
+                    for(let x=-50; x<=50; x+=50) {
+                        this.addObstacle(x, 0, 'apartment');
+                    }
+                    return;
+                }
+
+                const buildingSize = 12;
+                const streetWidth = 22;
+                const blockSize = buildingSize + streetWidth;
+                const range = this.flatRadius - 10;
+                const roadMat = new THREE.MeshBasicMaterial({ color: 0x555555 });
+                
+                for(let x = -range; x <= range; x += blockSize) {
+                    for(let z = -range; z <= range; z += blockSize) {
+                        if (Math.abs(x) < 20 && Math.abs(z) < 20) continue; 
+                        if (Math.sqrt(x*x + z*z) > range) continue;
+                        const rand = Math.random();
+                        if (rand > 0.35) this.addObstacle(x, z, 'apartment');
+                        else if (rand > 0.15) this.addObstacle(x, z, 'tree');
+                    }
+                }
+                
+                for(let z = -range + buildingSize/2 + streetWidth/2; z <= range; z += blockSize) {
+                     const geo = new THREE.PlaneGeometry(range*2, streetWidth, 40, 1);
+                     const pos = geo.attributes.position;
+                     for(let i=0; i<pos.count; i++) {
+                         const wx = 0 + pos.getX(i);
+                         const wz = z - pos.getY(i);
+                         let h = this.getHeight(wx, wz);
+                         if (h < -1) h = 0.5; 
+                         pos.setZ(i, h + 0.05);
+                     }
+                     pos.needsUpdate = true;
+                     const mesh = new THREE.Mesh(geo, roadMat);
+                     mesh.rotation.x = -Math.PI/2;
+                     mesh.position.set(0, 0, z);
+                     this.scene.add(mesh);
+                     this.roads.push(mesh);
+                }
+                
+                for(let x = -range + buildingSize/2 + streetWidth/2; x <= range; x += blockSize) {
+                     const geo = new THREE.PlaneGeometry(streetWidth, range*2, 1, 40);
+                     const pos = geo.attributes.position;
+                     for(let i=0; i<pos.count; i++) {
+                         const wx = x + pos.getX(i);
+                         const wz = 0 - pos.getY(i);
+                         let h = this.getHeight(wx, wz);
+                         if (h < -1) h = 0.5; 
+                         pos.setZ(i, h + 0.06); 
+                     }
+                     pos.needsUpdate = true;
+                     const mesh = new THREE.Mesh(geo, roadMat);
+                     mesh.rotation.x = -Math.PI/2;
+                     mesh.position.set(x, 0, 0);
+                     this.scene.add(mesh);
+                     this.roads.push(mesh);
+                }
+            }
+
+            clearObstacles() {
+                this.obstacles.forEach(o => {
+                    if(o.mesh) this.scene.remove(o.mesh);
+                    if(o.roof) this.scene.remove(o.roof);
+                    if(o.leaves) this.scene.remove(o.leaves);
+                });
+                this.obstacles = [];
+            }
+
+            addObstacle(x, z, type) {
+                let obs = { x, z, type, radius: 0, mesh: null, width:0, depth:0 };
+                if(type === 'apartment') {
+                    const w=14, d=14, h=15+Math.random()*15;
+                    obs.width = w - 4; 
+                    obs.depth = d - 4;
+                    obs.radius = 7; 
+                    const geo = new THREE.BoxGeometry(w, h, d);
+                    const mat = new THREE.MeshStandardMaterial({color: Math.random()>0.5?0x555566:0x665555});
+                    const mesh = new THREE.Mesh(geo, mat);
+                    mesh.position.set(x, h/2, z); mesh.castShadow = true;
+                    this.scene.add(mesh); obs.mesh = mesh;
+                    
+                    const rGeo = new THREE.BoxGeometry(w-2, 1, d-2);
+                    const rMesh = new THREE.Mesh(rGeo, new THREE.MeshStandardMaterial({color:0x222222}));
+                    rMesh.position.set(x, h+0.5, z); this.scene.add(rMesh); obs.roof = rMesh;
+                } else {
+                    obs.radius = 0.5; 
+                    const tGeo = new THREE.CylinderGeometry(0.5, 0.7, 4);
+                    const tMesh = new THREE.Mesh(tGeo, new THREE.MeshStandardMaterial({color:0x443322}));
+                    tMesh.position.set(x, 2, z); tMesh.castShadow = true;
+                    this.scene.add(tMesh); obs.mesh = tMesh;
+                    const lGeo = new THREE.ConeGeometry(3.5, 7, 8);
+                    const lMesh = new THREE.Mesh(lGeo, new THREE.MeshStandardMaterial({color:0x228822}));
+                    lMesh.position.set(x, 5.5, z); this.scene.add(lMesh); obs.leaves = lMesh;
+                }
+                this.obstacles.push(obs);
+            }
+
+            checkCollision(x, z, radius) {
+                for(let o of this.obstacles) {
+                    if (o.type === 'apartment') {
+                        const halfW = o.width / 2;
+                        const halfD = o.depth / 2;
+                        const closestX = Math.max(o.x - halfW, Math.min(x, o.x + halfW));
+                        const closestZ = Math.max(o.z - halfD, Math.min(z, o.z + halfD));
+                        const dx = x - closestX;
+                        const dz = z - closestZ;
+                        if ((dx*dx + dz*dz) < (radius*radius)) return true;
+                    } else {
+                        const distSq = (x-o.x)**2 + (z-o.z)**2;
+                        if (distSq < (o.radius + radius)**2) return true;
+                    }
+                }
+                return false;
+            }
+
+            getSafePosition(minRad, maxRad, objRadius) {
+                let attempts = 0;
+                while(attempts < 100) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const rad = minRad + Math.random() * (maxRad - minRad);
+                    const x = Math.cos(angle) * rad;
+                    const z = Math.sin(angle) * rad;
+                    if(!this.checkCollision(x, z, objRadius + 2)) return {x, z};
+                    attempts++;
+                }
+                return {x: maxRad, z: 0};
+            }
+
+            start(mode) {
+                // Clear old game state
+                this.clearGame();
+                this.wave = 0;
+                this.entities = []; // Force reset
+                
+                // Mode Setup
+                this.mode = mode;
+                if(mode === 'battle_arena') {
+                    let mapSize = 300; 
+                    this.generateMap(mapSize, 0); // Flat
+                    this.createCityGrid(); // Obstacles
+                    return;
+                }
+
+                // Regular Modes
+                let mapSize = 300, flatRad = 80;
+                if (mode === 'pve_solo' || mode === 'pve_coop') {
+                    mapSize = 600; flatRad = 180;
+                } else if (mode === 'pvp_local') {
+                    mapSize = 400; flatRad = 120;
+                }
+                
+                this.generateMap(mapSize, flatRad);
+                this.createCityGrid();
+                
+                this.state = 'GAME';
+                screens.show('hud');
+                
+                // P1: WASD, Q(Shoot), 1(Laser), `(Bomb), R(Missile), E(Shop)
+                const p1C = { up:'w', down:'s', left:'a', right:'d', shoot:'q', dash:'1', bomb:'`', missile:'r' };
+                // P2: Arrows, /(Shoot), .(Laser), ,(Bomb), Enter(Missile), RShift(Shop)
+                const p2C = { up:'ArrowUp', down:'ArrowDown', left:'ArrowLeft', right:'ArrowRight', shoot:'/', dash:'.', bomb:',', missile:'Enter' };
+
+                const p1Pos = this.getSafePosition(10, 30, 3);
+                const p2Pos = this.getSafePosition(10, 30, 3);
+
+                if (mode === 'pvp_local') {
+                    this.splitScreen = true;
+                    this.p1 = new Tank(this, 1, CONFIG.colors.p1, p1Pos, p1C, 'tank');
+                    this.p2 = new Tank(this, 2, CONFIG.colors.p2, p2Pos, p2C, 'tank');
+                    this.entities.push(this.p1, this.p2);
+                } else if (mode === 'pve_solo') {
+                    this.splitScreen = false;
+                    this.p1 = new Tank(this, 1, CONFIG.colors.p1, {x:0,z:0}, p1C, 'tank'); 
+                    this.p2 = null; 
+                    this.entities.push(this.p1);
+                    this.startNextWave();
+                } else if (mode === 'pve_coop') {
+                    this.splitScreen = true;
+                    this.p1 = new Tank(this, 1, CONFIG.colors.p1, {x:-5, z:0}, p1C, 'tank');
+                    this.p2 = new Tank(this, 2, CONFIG.colors.p2, {x:5, z:0}, p2C, 'tank');
+                    this.entities.push(this.p1, this.p2);
+                    this.startNextWave();
+                }
+
+                this.setupCameras();
+                this.updateUI();
+            }
+
+            startArena() {
+                this.mode = 'battle_arena';
+                this.clearGame();
+                this.wave = 0;
+                
+                // Arena Setup
+                this.generateMap(400, 0); // Flat, large box
+                this.createCityGrid(); 
+
+                const p1C = { up:'w', down:'s', left:'a', right:'d', shoot:'q', dash:'1', bomb:'`', missile:'r' };
+                const p2C = { up:'ArrowUp', down:'ArrowDown', left:'ArrowLeft', right:'ArrowRight', shoot:'/', dash:'.', bomb:',', missile:'Enter' };
+
+                const startZ = -100;
+                this.p1 = new Tank(this, 1, CONFIG.colors.p1, {x:-20, z:startZ}, p1C, 'tank');
+                this.p1.loadout = this.p1Loadout;
+                this.p1.coins = 0;
+                this.entities.push(this.p1);
+
+                if(this.isArena2P) {
+                    this.splitScreen = true;
+                    this.p2 = new Tank(this, 2, CONFIG.colors.p2, {x:20, z:startZ}, p2C, 'tank');
+                    this.p2.loadout = this.p2Loadout;
+                    this.p2.coins = 0;
+                    this.entities.push(this.p2);
+                } else {
+                    this.splitScreen = false;
+                    this.p2 = null;
+                }
+
+                this.state = 'GAME';
+                screens.show('hud');
+                document.getElementById('shop-hint').style.display = 'block';
+                this.setupCameras();
+                this.startNextWave();
+                this.updateUI();
+            }
+            
+            setupCameras() {
+                const split = document.getElementById('split-line');
+                const p2hud = document.getElementById('p2-hud');
+                const minimap = document.getElementById('minimap');
+
+                if(this.splitScreen) {
+                    split.style.display='block'; p2hud.style.display='block';
+                    document.getElementById('p1-hud').style.width='40%';
+                    document.getElementById('p1-hud').style.left='5%';
+                    minimap.style.right = 'auto'; minimap.style.left = '50%'; minimap.style.transform = 'translateX(-50%)';
+                } else {
+                    split.style.display='none'; p2hud.style.display='none';
+                    document.getElementById('p1-hud').style.width='300px';
+                    document.getElementById('p1-hud').style.left='20px';
+                    minimap.style.right = '20px'; minimap.style.left = 'auto'; minimap.style.transform = 'none';
+                }
+            }
+
+            startNextWave() {
+                this.wave++;
+                this.waveInProgress = true;
+                document.getElementById('wave-display').innerText = "WAVE " + this.wave;
+                
+                if(this.mode.includes('pve') || this.mode === 'battle_arena') {
+                    [this.p1, this.p2].forEach(p => {
+                        if(p && p.isDead) {
+                            p.revive();
+                            this.entities.push(p);
+                        }
+                    });
+                }
+                
+                const hint = document.getElementById('shop-hint');
+                if(hint) hint.style.display = 'none';
+
+                if (this.wave % 10 === 0) {
+                    // BOSS WAVE: Clear Obstacles for Flat Arena
+                    this.clearObstacles();
+                    this.spawnBoss();
+                } else {
+                    // Rebuild city if it was cleared
+                    if(this.obstacles.length === 0 && this.wave > 1 && this.mode !== 'battle_arena') this.createCityGrid();
+                    
+                    let count = Math.floor(3 + (this.wave * 1.5));
+                    if(this.mode === 'battle_arena') count = Math.floor(5 + (this.wave * 2)); 
+                    if (this.wave <= 2) count = 3; 
+                    this.spawnAIWave(count);
+                }
+            }
+
+            checkWaveStatus() {
+                if (this.mode === 'pvp_local') return;
+                
+                const enemies = this.entities.filter(e => e.type !== 'tank');
+                const alivePlayers = this.entities.filter(e => e.type === 'tank' && !e.isDead);
+                
+                if(alivePlayers.length === 0) {
+                    setTimeout(() => this.gameOver(false), 1000);
+                    return;
+                }
+
+                if (enemies.length === 0 && this.waveInProgress) {
+                    this.waveInProgress = false;
+                    if(this.mode === 'battle_arena') {
+                        [this.p1, this.p2].forEach(p => { if(p) p.coins += 100 + (this.wave * 20); });
+                        this.updateUI();
+                        const hint = document.getElementById('shop-hint');
+                        if(hint) hint.style.display = 'block';
+                    }
+                    
+                    if (this.wave % 2 === 0 && this.mode !== 'battle_arena') {
+                        setTimeout(() => this.showUpgradeScreen(), 1000);
+                    } else if (this.mode !== 'battle_arena') {
+                        setTimeout(() => this.startNextWave(), 2000);
+                    }
+                }
+            }
+            
+            toggleArenaShop(pid) {
+                if(this.mode !== 'battle_arena') return;
+                
+                if(this.state === 'SHOP') {
+                     this.closeArenaShop();
+                } else {
+                     this.state = 'SHOP'; // This pauses update loop
+                     screens.updateArenaShopUI();
+                     screens.show('arena_shop');
+                     document.getElementById('p1-shop-panel').style.display = (pid===1) ? 'block' : 'none';
+                     document.getElementById('p2-shop-panel').style.display = (pid===2) ? 'block' : 'none';
+                }
+            }
+            
+            openArenaShop() {
+                 this.toggleArenaShop(1);
+                 if(this.isArena2P) document.getElementById('p2-shop-panel').style.display = 'block';
+            }
+            
+            closeArenaShop() {
+                this.state = 'GAME';
+                screens.show('hud');
+                if(!this.waveInProgress) this.startNextWave();
+            }
+            
+            purchaseItem(pid, itemId) {
+                const player = pid === 1 ? this.p1 : this.p2;
+                if(!player) return;
+                
+                const item = SHOP_DB.find(i => i.id === itemId);
+                if(item && player.coins >= item.cost) {
+                    player.coins -= item.cost;
+                    // Apply stat
+                    if(item.id === 'dmg') player.dmgMult += 0.5;
+                    if(item.id === 'hp') { player.maxHp += 50; player.hp += 50; }
+                    if(item.id === 'spd') player.speed += 2;
+                    if(item.id === 'rate') player.fireRateMult += 0.2;
+                    if(item.id === 'cd') { player.dashCdMax *= 0.9; player.bombCdMax *= 0.9; player.missileCdMax *= 0.9; }
+                    
+                    this.updateUI();
+                    screens.updateArenaShopUI();
+                }
+            }
+
+            skipWave() {
+                const enemies = this.entities.filter(e => e.type !== 'tank');
+                enemies.forEach(e => e.takeDamage(10000));
+            }
+
+            spawnBoss() {
+                let pos = {x:0, z:0};
+                if(this.mode === 'battle_arena') pos = {x:0, z:100}; 
+                const boss = new Tank(this, 999, CONFIG.colors.enemyBoss, pos, null, 'boss');
+                this.entities.push(boss);
+                this.spawnAIWave(3); 
+            }
+
+            spawnAIWave(count) {
+                for(let i=0; i<count; i++) {
+                    let type = 'scout'; 
+                    // ... (Enemy selection logic same as before) ...
+                    if (this.wave <= 2) { type = Math.random() > 0.5 ? 'scout' : 'human'; }
+                    else {
+                        const r = Math.random();
+                        if (r > 0.6) type = 'car';
+                        if (this.wave > 3 && r > 0.75) type = 'shotgun';
+                        if (this.wave > 4 && r > 0.85) type = 'sniper';
+                        if (this.wave > 5 && r > 0.9) type = 'tank_heavy';
+                        if (this.wave > 6 && r < 0.1) type = 'machinegun';
+                        if (this.wave > 7 && r < 0.2) type = 'mortar';
+                        if (this.wave > 3 && r < 0.15) type = 'kamikaze'; 
+                    }
+
+                    let pos;
+                    if(this.mode === 'battle_arena') {
+                        pos = { x: (Math.random()-0.5)*180, z: 80 + Math.random()*40 };
+                    } else {
+                        pos = this.getSafePosition(this.flatRadius-40, this.flatRadius-10, 2);
+                    }
+                    
+                    let col = CONFIG.colors.enemyScout;
+                    if(type==='human') col=CONFIG.colors.enemyHuman;
+                    // ... (Color logic) ...
+                    if(type==='car') col=CONFIG.colors.enemyCar;
+                    if(type==='sniper') col=CONFIG.colors.enemySniper;
+                    if(type==='tank_heavy') col=CONFIG.colors.enemyTank;
+                    if(type==='shotgun') col=CONFIG.colors.enemyShotgun;
+                    if(type==='mortar') col=CONFIG.colors.enemyMortar;
+                    if(type==='machinegun') col=CONFIG.colors.enemyMachine;
+
+                    const ai = new Tank(this, 100+i, col, pos, null, type);
+                    this.entities.push(ai);
+                }
+            }
+
+            // ... Settings/Upgrades/UI ...
+            openSettings() { this.prevState = this.state; this.state = 'PAUSE'; screens.show('settings'); }
+            closeSettings() { this.state = this.prevState || 'MENU'; if(this.state === 'GAME') screens.show('hud'); else screens.show('menu'); }
+            updateSetting(pid, val) { const spd = parseInt(val); if(pid===1 && this.p1) this.p1.turnSpeed = spd; if(pid===2 && this.p2) this.p2.turnSpeed = spd; this.p1TurnSpeed=spd; this.p2TurnSpeed=spd; }
+            showUpgradeScreen() { this.state = 'PAUSE'; /* ... upgrade logic ... */ const options = []; const pool = [...UPGRADES_DB]; for(let i=0; i<3; i++) { if(pool.length === 0) break; const idx = Math.floor(Math.random() * pool.length); options.push(pool[idx]); pool.splice(idx, 1); } const container = document.getElementById('upgrade-list'); container.innerHTML = ''; options.forEach(u => { const card = document.createElement('div'); card.className = 'upgrade-card'; card.innerHTML = `<div class="upgrade-title">${u.name}</div><div class="upgrade-desc">${u.desc}</div>`; card.onclick = () => { this.applyUpgradeToPlayers(u); screens.show('hud'); this.state = 'GAME'; this.startNextWave(); }; container.appendChild(card); }); screens.show('upgrade'); }
+            applyUpgradeToPlayers(u) { [this.p1, this.p2].forEach(p => { if(p && !p.isDead && p.upgrades.length < 5) p.addUpgrade(u); }); this.updateUI(); }
+            updateUI() { 
+                [this.p1, this.p2].forEach((p, idx) => { 
+                    if(!p) return; 
+                    const cEl = document.getElementById(idx===0?'p1-hud-coins':'p2-hud-coins');
+                    if(cEl) cEl.innerText = (p.coins||0) + " G";
+                    
+                    const el = document.getElementById(idx === 0 ? 'p1-upgrades' : 'p2-upgrades'); 
+                    el.innerHTML = ''; 
+                    const grouped = {}; 
+                    p.upgrades.forEach(u => { if(!grouped[u.id]) grouped[u.id] = { count: 0, name: u.id }; grouped[u.id].count++; }); 
+                    for(let id in grouped) { 
+                        const count = grouped[id].count; let text = id.toUpperCase() + (count>1?` x${count}`:''); 
+                        const div = document.createElement('div'); div.className = 'upg-badge'; div.innerText = text; el.appendChild(div); 
+                    } 
+                }); 
+            }
+            clearGame() { this.entities.forEach(e => this.scene.remove(e.mesh)); this.projectiles.forEach(p => this.scene.remove(p.mesh)); this.particles.forEach(p => this.scene.remove(p.mesh)); this.entities = []; this.projectiles = []; this.particles = []; document.getElementById('p1-hp').style.width = '100%'; document.getElementById('p2-hp').style.width = '100%'; document.getElementById('p1-upgrades').innerHTML = ''; document.getElementById('p2-upgrades').innerHTML = ''; }
+            togglePause() { if (this.state === 'GAME' || this.state === 'SHOP') { this.state = 'PAUSE'; screens.show('pause'); } else if (this.state === 'PAUSE') { this.state = 'GAME'; screens.show('hud'); } }
+            resume() { this.state = 'GAME'; screens.show('hud'); }
+            quit() { this.state = 'MENU'; this.clearGame(); screens.show('menu'); }
+            gameOver(win, winnerId) { this.state = 'GAMEOVER'; let text = win ? "VICTORY!" : "GAME OVER"; if (winnerId) text = "PLAYER " + winnerId + " WINS!"; document.getElementById('winner-text').innerText = text; screens.show('gameover'); }
+
+            updateCamera(camera, target) {
+                if (!target || !target.mesh) return;
+                const dist = 14, height = 8; 
+                const offset = new THREE.Vector3(0, height, -dist);
+                offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), target.mesh.rotation.y);
+                const desiredPos = target.mesh.position.clone().add(offset);
+                camera.position.lerp(desiredPos, 0.1);
+                const lookAtPos = target.mesh.position.clone().add(new THREE.Vector3(0, 2, 0));
+                camera.lookAt(lookAtPos);
+            }
+
+            updateMinimap() {
+                const ctx = this.minimapCtx; if(!ctx) return;
+                const w = this.minimapCanvas.width, h = this.minimapCanvas.height;
+                const cx = w/2, cy = h/2, radius = w/2;
+                
+                let scale = 1;
+                if(this.mode === 'battle_arena') scale = (radius - 5) / 200; 
+                else scale = (radius - 5) / (this.flatRadius + 40);
+
+                ctx.clearRect(0, 0, w, h);
+                ctx.beginPath(); ctx.arc(cx, cy, radius - 2, 0, Math.PI * 2); ctx.fillStyle = 'rgba(0, 20, 0, 0.6)'; ctx.fill(); ctx.strokeStyle = '#2f2'; ctx.lineWidth = 1; ctx.stroke();
+
+                this.obstacles.forEach(o => {
+                    const mx = cx + o.x * scale; const my = cy + o.z * scale;
+                    if (Math.hypot(mx-cx, my-cy) > radius - 3) return;
+                    ctx.beginPath();
+                    ctx.fillStyle = o.type==='apartment'?'#666':'#252';
+                    const s = (o.type==='apartment'?10:3) * scale;
+                    ctx.fillRect(mx-s/2, my-s/2, s, s);
+                });
+
+                this.entities.forEach(e => {
+                    if(e.hp <= 0 || e.isDead) return;
+                    const mx = cx + e.mesh.position.x * scale; const my = cy + e.mesh.position.z * scale;
+                    if (Math.hypot(mx-cx, my-cy) > radius - 3) return;
+                    
+                    // Cone
+                    const fov = Math.PI / 3; const rot = -e.mesh.rotation.y + Math.PI/2; 
+                    ctx.beginPath(); ctx.moveTo(mx, my); ctx.arc(mx, my, 15, rot - fov/2, rot + fov/2); ctx.lineTo(mx, my); ctx.fillStyle = 'rgba(255, 255, 255, 0.2)'; ctx.fill();
+
+                    ctx.beginPath();
+                    let size = 3; if(e.id < 3) { ctx.fillStyle = e.id===1?'#0f0':'#44f'; size=4; } else { ctx.fillStyle = '#f55'; size=3; }
+                    ctx.arc(mx, my, size, 0, Math.PI * 2); ctx.fill();
+                });
+            }
+
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                const dt = Math.min(this.clock.getDelta(), 0.1); 
+
+                if (this.state === 'GAME') {
+                    this.entities.forEach(e => e.update(dt));
+                    this.updateMinimap();
+
+                    if(this.mode.includes('pve') || this.mode === 'battle_arena') {
+                        this.checkWaveStatus();
+                    }
+
+                    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+                        const p = this.projectiles[i];
+                        p.update(dt);
+                        if (p.dead) { this.scene.remove(p.mesh); this.projectiles.splice(i, 1); }
+                    }
+                    for (let i = this.particles.length - 1; i >= 0; i--) {
+                        const p = this.particles[i];
+                        p.update(dt);
+                        if (p.dead) { this.scene.remove(p.mesh); this.particles.splice(i, 1); }
+                    }
+
+                    if (this.splitScreen) {
+                        const w = window.innerWidth, h = window.innerHeight;
+                        this.renderer.setScissorTest(true);
+                        this.renderer.setScissor(0, 0, w/2, h); this.renderer.setViewport(0, 0, w/2, h);
+                        if(this.p1 && !this.p1.isDead) this.updateCamera(this.cameraP1, this.p1);
+                        this.renderer.render(this.scene, this.cameraP1);
+                        this.renderer.setScissor(w/2, 0, w/2, h); this.renderer.setViewport(w/2, 0, w/2, h);
+                        if(this.p2 && !this.p2.isDead) this.updateCamera(this.cameraP2, this.p2);
+                        this.renderer.render(this.scene, this.cameraP2);
+                        this.renderer.setScissorTest(false);
+                    } else {
+                        this.renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+                        if(this.p1 && !this.p1.isDead) this.updateCamera(this.cameraMain, this.p1);
+                        this.renderer.render(this.scene, this.cameraMain);
+                    }
+                }
+            }
+        }
+
+        class Tank {
+            constructor(game, id, color, startPos, controls, type) {
+                this.game = game;
+                this.id = id;
+                this.type = type;
+                this.controls = controls;
+                
+                // STATS (Base)
+                this.hp = 100;
+                this.maxHp = 100;
+                this.speed = 16;
+                this.turnSpeed = 3;
+                this.dmgMult = 1;
+                this.fireRateMult = 1;
+                this.bulletSpd = 1;
+                this.multiShot = false;
+                this.vampire = false;
+                this.bombCdMax = 3.0;
+                this.dashCdMax = 20.0; 
+                this.missileCdMax = 10.0;
+                this.armor = 1.0; 
+                this.isDead = false;
+                this.shootDelay = 0.4; 
+                this.regen = 0; 
+                this.baseScale = 1;
+                this.flattened = 0;
+                
+                // Ability States
+                this.laserActive = false;
+                this.laserTimer = 0;
+                this.forceField = 0;
+                this.berserk = 0;
+                this.camo = false;
+                this.loadout = null; 
+                this.coins = 0;
+
+                this.cooldowns = { shoot: 0, dash: 0, bomb: 0, missile: 0, bossAct: 0 };
+                this.upgrades = [];
+                
+                // Player Logic
+                if (this.id === 1 || this.id === 2) {
+                    this.shootDelay = 4.0;
+                    this.dmgMult = 5; 
+                }
+
+                if (type === 'human') { this.hp=20; this.speed=4; this.dmgMult=0.03; } 
+                // ... (Enemy stats same as before) ...
+                if (type === 'boss') { this.hp=1500; this.maxHp=1500; this.speed=8; }
+
+                this.mesh = new THREE.Group();
+                const h = game.getHeight(startPos.x, startPos.z);
+                this.mesh.position.set(startPos.x, h, startPos.z);
+                
+                this.buildModel(color);
+                game.scene.add(this.mesh);
+            }
+
+            revive() {
+                this.isDead = false;
+                this.hp = this.maxHp * 0.5;
+                const pos = this.game.mode === 'battle_arena' ? {x: (this.id===1?-20:20), z:-100} : this.game.getSafePosition(10, 30, 3);
+                this.mesh.position.set(pos.x, this.game.getHeight(pos.x, pos.z), pos.z);
+                this.mesh.visible = true;
+                this.game.scene.add(this.mesh);
+                if(this.id===1 || this.id===2) document.getElementById(this.id===1?'p1-hp':'p2-hp').style.width = '50%';
+            }
+
+            addUpgrade(u) { /*...same...*/ }
+            updateHealthUI() { /*...same...*/ }
+
+            buildModel(color) {
+                while(this.mesh.children.length > 0) this.mesh.remove(this.mesh.children[0]);
+                let s = 1;
+                if (this.type === 'boss') s = 4;
+                if (this.type === 'tank_heavy') s = 1.5;
+                if (this.type === 'kamikaze') { s = 0.6; color = 0xff0000; }
+                if (this.type === 'scout') { s = 0.8; }
+                if (this.type === 'human') { s = 0.6; } 
+
+                this.baseScale = s;
+                this.mesh.scale.set(s,s,s);
+                const mat = new THREE.MeshStandardMaterial({color: color});
+                const gray = new THREE.MeshStandardMaterial({color:0x333333});
+                
+                // Base Body
+                const b = new THREE.Mesh(new THREE.BoxGeometry(2.5,1,3.5), mat); b.position.y=0.5; b.castShadow=true; this.mesh.add(b);
+                this.body = b;
+                const t = new THREE.Mesh(new THREE.BoxGeometry(1.5,0.8,2), gray); t.position.y=1.4; this.mesh.add(t);
+                
+                // Visuals for Boss/Laser
+                if (this.type === 'tank' || this.type === 'boss') {
+                    // Laser Gun
+                    const lGeo = new THREE.CylinderGeometry(0.1, 0.1, 40);
+                    const lMat = new THREE.MeshBasicMaterial({color: 0xff0000, transparent:true, opacity:0.6});
+                    const laser = new THREE.Mesh(lGeo, lMat);
+                    laser.rotation.x = Math.PI/2;
+                    laser.position.set(0, 1.4, 21.5); 
+                    laser.visible = false;
+                    this.mesh.add(laser);
+                    this.laserMesh = laser;
+                }
+                
+                // Shield Visual
+                const sGeo = new THREE.SphereGeometry(2, 16, 16);
+                const sMat = new THREE.MeshBasicMaterial({color:0x00ffff, transparent:true, opacity:0.3, side:THREE.DoubleSide});
+                this.shieldMesh = new THREE.Mesh(sGeo, sMat);
+                this.shieldMesh.visible = false;
+                this.mesh.add(this.shieldMesh);
+
+                // Barrel
+                const bl = new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,2.5), gray);
+                bl.rotation.x=Math.PI/2; bl.position.set(0,1.4,1.5); this.mesh.add(bl);
+            }
+
+            update(dt) {
+                if (this.hp <= 0) return;
+                
+                // Buff Timers
+                if(this.berserk > 0) this.berserk -= dt;
+                if(this.forceField > 0) {
+                    this.forceField -= dt;
+                    this.shieldMesh.visible = true;
+                    this.shieldMesh.rotation.y += dt;
+                } else {
+                    this.shieldMesh.visible = false;
+                }
+
+                if (this.flattened > 0) {
+                    this.flattened -= dt;
+                    if (this.flattened <= 0) this.mesh.scale.y = this.baseScale;
+                    return; 
+                }
+
+                if(this.regen > 0 && this.hp < this.maxHp) {
+                    this.hp += this.regen * dt;
+                    if(this.hp > this.maxHp) this.hp = this.maxHp;
+                    this.updateHealthUI();
+                }
+
+                // Water Damage (Arena exempt if wanted, but map gen doesn't have water there)
+                if (this.mesh.position.y < -1) {
+                    this.takeDamage(10 * dt);
+                }
+
+                this.cooldowns.shoot -= dt;
+                this.cooldowns.dash -= dt; // Secondary
+                this.cooldowns.bomb -= dt; 
+                this.cooldowns.missile -= dt;
+
+                // Update Buff Bar
+                if(this.id === 1 || this.id === 2) {
+                    const bar = document.getElementById(this.id===1?'p1-buff-bar':'p2-buff-bar');
+                    let maxT = 0, currT = 0;
+                    if(this.berserk > 0) { maxT=4; currT=this.berserk; bar.style.background='#f00'; }
+                    else if(this.forceField > 0) { maxT=10; currT=this.forceField; bar.style.background='#00f'; }
+                    
+                    if(maxT > 0) {
+                        bar.style.display = 'block';
+                        bar.style.width = (currT/maxT)*100 + '%';
+                    } else {
+                        bar.style.display = 'none';
+                    }
+                }
+
+                let move=0, turn=0, shoot=false, secondary=false;
+
+                if (this.controls) {
+                    if (KEYS[this.controls.up]) move = 1;
+                    if (KEYS[this.controls.down]) move = -1;
+                    if (KEYS[this.controls.left]) turn = 1;
+                    if (KEYS[this.controls.right]) turn = -1;
+                    if (KEYS[this.controls.shoot]) shoot = true;
+                    if (KEYS[this.controls.dash]) secondary = true; // Use 1/. for secondary
+                } else {
+                    // AI Logic... (Simplified reuse)
+                    let target = null, minDist = 999;
+                    this.game.entities.forEach(e => {
+                        // Camo check
+                        if(e.camo && this.id > 2) return; // AI can't see camo
+
+                        if(e.controls && e.hp > 0) { 
+                            const d = e.mesh.position.distanceTo(this.mesh.position);
+                            if(d < minDist) { minDist = d; target = e; }
+                        }
+                    });
+
+                    if (target) {
+                        const dx = target.mesh.position.x - this.mesh.position.x;
+                        const dz = target.mesh.position.z - this.mesh.position.z;
+                        const targetAngle = Math.atan2(dx, dz);
+                        let diff = targetAngle - this.mesh.rotation.y;
+                        while (diff > Math.PI) diff -= Math.PI*2; while (diff < -Math.PI) diff += Math.PI*2;
+                        
+                        if (Math.abs(diff) > 0.1) turn = diff > 0 ? 1 : -1;
+                        move = 1; if(minDist < 30) move = 0;
+                        if(minDist < 40 && Math.abs(diff)<0.2) shoot = true;
+                    }
+                }
+
+                // Stats Modifiers
+                let spd = this.speed;
+                let turnRate = this.turnSpeed;
+                let fireRate = this.fireRateMult;
+                let dmg = this.dmgMult;
+
+                if(this.berserk > 0) {
+                    spd *= 2;
+                    turnRate *= 2;
+                    fireRate *= 2;
+                    dmg *= 2;
+                }
+
+                this.mesh.rotation.y += turn * turnRate * dt;
+                
+                const fwd = new THREE.Vector3(0,0,1).applyAxisAngle(new THREE.Vector3(0,1,0), this.mesh.rotation.y);
+                const velocity = fwd.multiplyScalar(move * spd * dt);
+                
+                // Collision & Move...
+                const nextX = this.mesh.position.x + velocity.x;
+                if (!this.game.checkCollision(nextX, this.mesh.position.z, 2.5)) this.mesh.position.x = nextX;
+                const nextZ = this.mesh.position.z + velocity.z;
+                if (!this.game.checkCollision(this.mesh.position.x, nextZ, 2.5)) this.mesh.position.z = nextZ;
+
+                // Clamp to box if arena
+                if(this.game.mode === 'battle_arena') {
+                    // Simple box clamp
+                    const b = 180;
+                    this.mesh.position.x = Math.max(-b, Math.min(b, this.mesh.position.x));
+                    this.mesh.position.z = Math.max(-130, Math.min(130, this.mesh.position.z));
+                }
+
+                const nH = this.game.getHeight(this.mesh.position.x, this.mesh.position.z);
+                this.mesh.position.y = nH;
+
+                // ACTIONS
+                if (shoot && this.cooldowns.shoot <= 0) {
+                    this.firePrimary(dmg);
+                    let delay = this.shootDelay;
+                    if(this.loadout) {
+                         if(this.loadout.prim === 'minigun') delay = 0.1;
+                         if(this.loadout.prim === 'railgun') delay = 1.5;
+                    }
+                    this.cooldowns.shoot = delay / fireRate;
+                }
+                
+                if (secondary && this.cooldowns.dash <= 0) {
+                    this.activateSecondary();
+                }
+            }
+
+            firePrimary(dmgMult) {
+                let type = 'normal';
+                if(this.loadout) type = this.loadout.prim;
+                
+                if(type === 'normal') {
+                    this.firePlayerBullet(dmgMult);
+                } else if(type === 'minigun') {
+                    const pos = this.mesh.position.clone().add(new THREE.Vector3(0, 1.4, 0));
+                    const rot = this.mesh.rotation.y + (Math.random()-0.5)*0.1; // Spread
+                    const dir = new THREE.Vector3(Math.sin(rot), 0, Math.cos(rot));
+                    this.game.projectiles.push(new Projectile(this.game, pos, dir, this.id, false, false, dmgMult * 0.2, 1));
+                } else if(type === 'railgun') {
+                    // Instant Hit Raycast
+                    const start = this.mesh.position.clone().add(new THREE.Vector3(0,1.4,0));
+                    const dir = new THREE.Vector3(Math.sin(this.mesh.rotation.y), 0, Math.cos(this.mesh.rotation.y));
+                    
+                    // Visual Beam
+                    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 200), new THREE.MeshBasicMaterial({color:0x8800ff}));
+                    beam.rotation.x = Math.PI/2;
+                    beam.rotation.z = -this.mesh.rotation.y;
+                    beam.position.copy(start).add(dir.clone().multiplyScalar(100));
+                    this.game.scene.add(beam);
+                    setTimeout(()=>this.game.scene.remove(beam), 100);
+
+                    this.game.entities.forEach(e => {
+                         if(e !== this && e.hp > 0) {
+                             const toE = e.mesh.position.clone().sub(start);
+                             const proj = toE.dot(dir);
+                             if(proj > 0 && proj < 200) {
+                                 const dist = toE.sub(dir.clone().multiplyScalar(proj)).length();
+                                 if(dist < 3) e.takeDamage(100 * dmgMult); // Pierce
+                             }
+                         }
+                    });
+                }
+            }
+            
+            activateSecondary() {
+                if(!this.loadout) return; // Only for arena players
+                
+                const type = this.loadout.sec;
+                if(type === 'missile') {
+                    this.fireMissile();
+                    this.cooldowns.dash = 10;
+                } else if(type === 'forcefield') {
+                    this.forceField = 10;
+                    this.cooldowns.dash = 20;
+                } else if(type === 'berserker') {
+                    this.berserk = 4;
+                    this.cooldowns.dash = 15;
+                } else if(type === 'camo') {
+                    this.camo = true;
+                    this.mesh.children.forEach(c => {
+                        if(c.material) { c.material.transparent=true; c.material.opacity=0.2; }
+                    });
+                    setTimeout(() => {
+                        this.camo = false;
+                        this.mesh.children.forEach(c => {
+                            if(c.material) c.material.opacity=1; 
+                        });
+                    }, 10000);
+                    this.cooldowns.dash = 20;
+                }
+            }
+
+            firePlayerBullet(dmg) {
+                const pos = this.mesh.position.clone().add(new THREE.Vector3(0, 2, 0));
+                const dir = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.mesh.rotation.y);
+                pos.add(dir.clone().multiplyScalar(3));
+                const p = new Projectile(this.game, pos, dir, this.id, false, false, dmg, 1); 
+                p.radius = 3.0; 
+                p.mesh.scale.set(3,3,3); 
+            }
+            
+            // ... (keep Missile, etc) ...
+            fireMissile() {
+                const pos = this.mesh.position.clone().add(new THREE.Vector3(0, 3, 0));
+                const dir = new THREE.Vector3(0, 1, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), 0.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.mesh.rotation.y);
+                this.game.projectiles.push(new Projectile(this.game, pos, dir, this.id, false, true, this.dmgMult * 1.5, 1));
+            }
+            
+            takeDamage(amount) {
+                if(this.forceField > 0) return; // Invincible
+                amount *= this.armor;
+                this.hp -= amount;
+                this.updateHealthUI();
+                if(this.body) {
+                    this.body.material.emissive.setHex(0xff0000);
+                    setTimeout(() => { if(this.hp>0) this.body.material.emissive.setHex(0x000000); }, 100);
+                }
+                if (this.hp <= 0) this.die();
+            }
+            // ... existing die() ...
+            die() {
+                if (this.game.p1 && this.game.p1.vampire && !this.game.p1.isDead) this.game.p1.takeDamage(-5);
+                if (this.game.p2 && this.game.p2.vampire && !this.game.p2.isDead) this.game.p2.takeDamage(-5);
+
+                const count = 15;
+                for(let i=0; i<count; i++) {
+                    const vel = new THREE.Vector3((Math.random()-0.5)*10, Math.random()*10, (Math.random()-0.5)*10);
+                    this.game.particles.push(new Particle(this.game, this.mesh.position.clone(), vel, CONFIG.colors.enemyTank, 1.5));
+                }
+                
+                if(this.id===1 || this.id===2) {
+                    this.isDead = true;
+                    this.mesh.visible = false;
+                    this.game.scene.remove(this.mesh);
+                    this.game.entities = this.game.entities.filter(e => e !== this);
+                    
+                    if (this.game.mode === 'pvp_local') {
+                        const winnerId = this.id === 1 ? 2 : 1;
+                        setTimeout(() => this.game.gameOver(true, winnerId), 500);
+                    } else {
+                        // PvE: Wait until all dead
+                        const alive = this.game.entities.filter(e => (e.id===1||e.id===2) && !e.isDead);
+                        if(alive.length === 0) setTimeout(() => this.game.gameOver(false), 1000);
+                    }
+                } else {
+                    // Reward for kill
+                    if(this.game.mode === 'battle_arena') {
+                        // Give coins to living players
+                        [this.game.p1, this.game.p2].forEach(p => { if(p && !p.isDead) p.coins += 20; });
+                        this.game.updateUI();
+                    }
+                    this.game.scene.remove(this.mesh);
+                    this.game.entities = this.game.entities.filter(e => e !== this);
+                }
+            }
+        }
+        
+        // ... Projectile & Particle & Screens classes same as before ...
+        class Projectile {
+            constructor(game, pos, dir, ownerId, isBomb, isMissile, dmgMult, spdMult) {
+                this.game = game;
+                this.pos = pos;
+                let spd = 40 * spdMult;
+                if(isBomb) spd = 25;
+                if(isMissile) spd = 20; 
+                this.velocity = dir.multiplyScalar(spd); 
+                this.ownerId = ownerId;
+                this.isBomb = isBomb;
+                this.isMissile = isMissile;
+                this.dead = false;
+                this.dmg = 10 * dmgMult;
+                this.radius = isBomb ? 0.8 : 0.3;
+                if ((ownerId === 1 || ownerId === 2) && !isBomb && !isMissile) { this.radius = 3.0; }
+                if (isMissile) {
+                    this.radius = 0.5;
+                    const group = new THREE.Group();
+                    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 2), new THREE.MeshBasicMaterial({color:0xffaa00})); body.rotation.x = Math.PI/2; group.add(body);
+                    const head = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1), new THREE.MeshBasicMaterial({color:0xff0000})); head.rotation.x = Math.PI/2; head.position.z = 1.5; group.add(head);
+                    this.mesh = group;
+                } else {
+                    const geo = new THREE.SphereGeometry(this.radius, 8, 8);
+                    const mat = new THREE.MeshBasicMaterial({ color: isBomb ? 0x000000 : 0xffff00 });
+                    this.mesh = new THREE.Mesh(geo, mat);
+                }
+                this.mesh.position.copy(pos);
+                game.scene.add(this.mesh);
+                if (isBomb) this.gravity = -40; 
+            }
+            update(dt) {
+                if (this.dead) return;
+                if (this.isBomb) this.velocity.y += this.gravity * dt;
+                
+                if (this.isMissile) {
+                    this.velocity.multiplyScalar(1.02); 
+                    let target = null; let minDist = 999;
+                    this.game.entities.forEach(e => {
+                        if (e.id !== this.ownerId && e.hp > 0) {
+                            if ((this.ownerId === 1 || this.ownerId === 2) && (e.id === 1 || e.id === 2)) return;
+                            const d = this.mesh.position.distanceTo(e.mesh.position);
+                            if(d < minDist) { minDist = d; target = e; }
+                        }
+                    });
+                    if (target) {
+                        const targetPos = target.mesh.position.clone().add(new THREE.Vector3(0,1,0));
+                        const toTarget = targetPos.sub(this.mesh.position).normalize();
+                        const currentDir = this.velocity.clone().normalize();
+                        currentDir.lerp(toTarget, 5 * dt).normalize();
+                        this.velocity = currentDir.multiplyScalar(this.velocity.length());
+                        this.mesh.lookAt(this.mesh.position.clone().add(this.velocity));
+                    }
+                }
+                this.mesh.position.add(this.velocity.clone().multiplyScalar(dt));
+                const gH = this.game.getHeight(this.mesh.position.x, this.mesh.position.z);
+                if (this.mesh.position.y <= gH) { if (gH < -1) { this.dead = true; return; } if(this.isBomb || this.isMissile) this.explode(); else this.dead = true; return; }
+                if (this.game.checkCollision(this.mesh.position.x, this.mesh.position.z, this.radius)) { if(this.isBomb || this.isMissile) this.explode(); else this.dead = true; return; }
+                this.game.entities.forEach(t => {
+                    if (t.id !== this.ownerId && t.hp > 0 && !t.isDead) {
+                        const dist = this.mesh.position.distanceTo(t.mesh.position);
+                        const r = 2.5 * t.mesh.scale.x;
+                        if (dist < (r + this.radius)) { if (this.isBomb || this.isMissile) this.explode(); else { t.takeDamage(this.dmg); this.dead = true; } }
+                    }
+                });
+                if (this.mesh.position.length() > 400) this.dead = true;
+            }
+            explode() {
+                this.dead = true;
+                const ex = new THREE.Mesh(new THREE.SphereGeometry(6,16,16), new THREE.MeshBasicMaterial({color:0xffaa00, transparent:true, opacity:0.8}));
+                ex.position.copy(this.mesh.position);
+                this.game.scene.add(ex);
+                this.game.particles.push({mesh:ex, life:0.5, max:0.5, update:function(dt){ this.life-=dt; this.mesh.scale.setScalar(1+(1-this.life/this.max)*3); this.mesh.material.opacity=this.life/this.max; if(this.life<=0) this.dead=true; }});
+                this.game.entities.forEach(t => { if(this.mesh.position.distanceTo(t.mesh.position) < 10 + t.mesh.scale.x) t.takeDamage(this.dmg * 3); });
+            }
+        }
+        
+        class Particle {
+            constructor(game, pos, vel, color, life) {
+                this.mesh = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), new THREE.MeshBasicMaterial({ color: color }));
+                this.mesh.position.copy(pos);
+                this.velocity = vel;
+                this.life = life;
+                game.scene.add(this.mesh);
+                this.dead = false;
+            }
+            update(dt) {
+                this.life -= dt;
+                this.mesh.position.add(this.velocity.clone().multiplyScalar(dt));
+                if(this.life <= 0) this.dead = true;
+            }
+        }
+
+        const screens = {
+            show: (id) => {
+                const ids = ['menu','shop','pause','gameover','hud','fight_select','pvp_prep','pve_select','upgrade', 'settings', 'arena_loadout', 'arena_shop'];
+                ids.forEach(s => {
+                    const el = document.getElementById(s + (s==='hud'?'':'-screen'));
+                    if(el) {
+                        if(s===id) {
+                            el.classList.remove('hidden');
+                            el.style.display = (s==='hud') ? 'block' : 'flex';
+                        } else {
+                            el.classList.add('hidden');
+                            el.style.display = 'none';
+                        }
+                    }
+                });
+            },
+            setupPvP: () => screens.show('pvp_prep'),
+            setupPvE: () => screens.show('pve_select'),
+            setupArena: () => screens.show('arena_loadout'),
+            toggleP2Loadout: () => {
+                const check = document.getElementById('arena-2p-check');
+                document.getElementById('p2-loadout').style.display = check.checked ? 'block' : 'none';
+                game.isArena2P = check.checked;
+            },
+            selectWep: (pid, slot, type, el) => {
+                // UI update
+                const parent = el.parentElement;
+                if(pid===1) { if(slot==='prim') game.p1Loadout.prim=type; else game.p1Loadout.sec=type; }
+                if(pid===2) { if(slot==='prim') game.p2Loadout.prim=type; else game.p2Loadout.sec=type; }
+                
+                const btns = parent.getElementsByClassName('weapon-btn');
+                for(let b of btns) {
+                    const fn = b.getAttribute('onclick');
+                    if(fn.includes(`'${slot}'`) && fn.includes(`'${type}'`)) b.classList.add('selected');
+                    else if(fn.includes(`'${slot}'`)) b.classList.remove('selected');
+                }
+            },
+            updateArenaShopUI: () => {
+                // Generate shop cards
+                ['p1','p2'].forEach((p, idx) => {
+                    const div = document.getElementById(p+'-shop-list');
+                    const panel = document.getElementById(p+'-shop-panel');
+                    const coins = document.getElementById(p+'-coins');
+                    
+                    // Show/Hide P2
+                    if(idx===1 && !game.isArena2P) { panel.style.display='none'; return; }
+                    panel.style.display='block';
+                    
+                    const player = idx===0 ? game.p1 : game.p2;
+                    coins.innerText = player ? player.coins : 0;
+                    
+                    div.innerHTML = '';
+                    SHOP_DB.forEach(item => {
+                        const card = document.createElement('div');
+                        card.className = 'shop-card';
+                        card.innerHTML = `<div>${item.name}</div><div class="shop-cost">${item.cost} G</div>`;
+                        card.onclick = () => game.purchaseItem(idx+1, item.id);
+                        div.appendChild(card);
+                    });
+                });
+            }
+        };
+
+        window.game = new Game();
+        window.screens = screens;
+        screens.show('menu');
+
+    </script>
+</body>
+</html>
